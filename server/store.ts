@@ -49,6 +49,7 @@ function resolveSessionSecret(): string {
     process.env.ADMIN_PASSWORD,
     process.env.ADMIN_PIN,
     process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
     process.env.VERCEL_PROJECT_PRODUCTION_URL,
   ]
     .filter((v): v is string => Boolean(v && v.trim()))

@@ -2,6 +2,7 @@ import { GoogleGenAI, ThinkingLevel, Type, type Schema } from '@google/genai';
 
 const PRIMARY_MODEL = 'gemini-4-hydrogen';
 const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+const PUBLIC_API_FALLBACK_MODEL = 'gemini-2.5-flash';
 const MAX_ATTEMPTS_PER_MODEL = 3;
 
 export class AiServiceError extends Error {
@@ -14,11 +15,27 @@ export class AiServiceError extends Error {
   }
 }
 
+function resolveGeminiApiKey(): string {
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const cleaned = raw.trim().replace(/^["']|["']$/g, '').trim();
+    if (cleaned && cleaned !== 'MY_GEMINI_API_KEY') {
+      return cleaned;
+    }
+  }
+  return '';
+}
+
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  const apiKey = resolveGeminiApiKey();
+  if (!apiKey) {
     throw new AiServiceError(
-      'Konfigurasi API key AI belum aktif pada panel Secrets.',
+      'API key Gemini belum ditemukan di environment server (isi GEMINI_API_KEY atau GOOGLE_GENERATIVE_AI_API_KEY).',
       503
     );
   }
@@ -118,8 +135,14 @@ export function normalizeAiError(err: unknown): AiServiceError {
     text.includes('permission_denied') ||
     text.includes('api key')
   ) {
+    if (!resolveGeminiApiKey()) {
+      return new AiServiceError(
+        'API key Gemini belum ditemukan di environment server (isi GEMINI_API_KEY atau GOOGLE_GENERATIVE_AI_API_KEY).',
+        503
+      );
+    }
     return new AiServiceError(
-      'Konfigurasi layanan AI belum aktif atau perlu diperiksa di panel Secrets.',
+      'Permintaan ke layanan AI ditolak. Pastikan nilai GEMINI_API_KEY / GOOGLE_GENERATIVE_AI_API_KEY valid dan aktif.',
       503
     );
   }
@@ -162,7 +185,7 @@ async function generateJsonWithRetry<T>(params: {
   seed?: number;
 }): Promise<T> {
   const ai = getAiClient();
-  const modelsToTry = [PRIMARY_MODEL, FALLBACK_MODEL];
+  const modelsToTry = [PRIMARY_MODEL, FALLBACK_MODEL, PUBLIC_API_FALLBACK_MODEL];
   let lastError: unknown = null;
 
   for (const model of modelsToTry) {
@@ -192,14 +215,19 @@ async function generateJsonWithRetry<T>(params: {
         return parseCleanJson<T>(response.text);
       } catch (err) {
         lastError = err;
-        const { status } = extractErrorMeta(err);
+        const { status, text } = extractErrorMeta(err);
 
-        // Non-retryable credential or malformed-request errors stop immediately
-        if (status === 400 || status === 401 || status === 403) {
+        // Truly invalid API key should stop immediately instead of retrying
+        if (status === 401 || text.includes('api_key_invalid') || text.includes('api key not valid')) {
           throw normalizeAiError(err);
         }
 
-        const retryable = isRetryableError(err) || status === 404;
+        // Model not found / unsupported parameter on this model -> advance to next fallback model immediately
+        if (status === 404 || status === 400 || status === 403) {
+          break;
+        }
+
+        const retryable = isRetryableError(err);
         if (!retryable) {
           break;
         }
