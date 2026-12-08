@@ -101,6 +101,7 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
   const [trResult, setTrResult] = useState<{
     primaryTranslation: string;
     literaryVariant: string;
+    alternativePhrasings?: string[];
     detectedSourceLanguage: string;
     grammarAndDictionNotes: string;
   } | null>(null);
@@ -132,6 +133,7 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
     typographyDirection: string;
     historicalAndStoicAngles: string[];
     curatedDictionBank: Array<{ word: string; meaning: string }>;
+    sources?: Array<{ title: string; uri: string }>;
   } | null>(null);
 
   // 4. Rich-Text Notes state
@@ -221,6 +223,16 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
   const sendToCounter = (text: string) => {
     setCounterText(text);
     setActiveTool('counter');
+  };
+
+  const sendToParaphraser = (text: string) => {
+    setParaText(text);
+    setActiveTool('paraphraser');
+  };
+
+  const sendToTranslator = (text: string) => {
+    setTrSourceText(text);
+    setActiveTool('translator');
   };
 
   const handleTranslate = async (e: React.FormEvent) => {
@@ -569,9 +581,17 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
     const charsWithSpaces = countGraphemes(counterText);
     const charsWithoutSpaces = countGraphemes(counterText.replace(/\s+/g, ''));
     const words = countWordsAccurate(counterText);
-    const sentences = counterText.trim()
-      ? counterText.split(/[.!?。！？]+/).filter((s) => s.trim().length > 0).length
-      : 0;
+    let sentences = 0;
+    if (counterText.trim()) {
+      if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+        const seg = new Intl.Segmenter('en', { granularity: 'sentence' });
+        for (const s of seg.segment(counterText)) {
+          if (s.segment.trim()) sentences += 1;
+        }
+      } else {
+        sentences = counterText.split(/[.!?。！？]+/).filter((s) => s.trim().length > 0).length;
+      }
+    }
     const lines = counterText ? counterText.split(/\r?\n/).length : 0;
     const matchedTiers = PRICELIST_TIERS.filter(
       (t) => charsWithSpaces >= t.min && charsWithSpaces <= t.max
@@ -613,16 +633,41 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
     return ['All', ...Array.from(cats)];
   }, [symbols]);
 
-  const filteredSymbols = symbols.filter((s) => {
-    const matchesCat = symbolCategoryFilter === 'All' || s.category === symbolCategoryFilter;
+  const filteredSymbols = useMemo(() => {
+    const aliasGroups: Array<{ terms: string[]; glyphs: string[] }> = [
+      { terms: ['star', 'bintang', 'sparkle', 'glitter', 'asterisk'], glyphs: ['★', '☆', '✦', '✧', '✩', '✪', '✫', '✬', '✭', '✮', '✯', '✰', '✶', '✷', '✸', '✹', '✵', '✴', '✳', '✱', '✲', '⁎', '⁑', '₊', '˚', '⊹'] },
+      { terms: ['heart', 'hati', 'love', 'cinta'], glyphs: ['♡', '♥', '❤', '❥', '❣', 'ღ', 'ᰔ', 'დ', 'ლ', '♡'] },
+      { terms: ['arrow', 'panah', 'next', 'back'], glyphs: ['→', '←', '↑', '↓', '↗', '↘', '↙', '↖', '↪', '↩', '➜', '➤', '➥', '↦', '↳', '↳', '↳', '»', '«', '›', '‹'] },
+      { terms: ['diamond', 'berlian', 'wajik', 'bullet', 'poin'], glyphs: ['◇', '◆', '◈', '❖', '◊', '•', '◦', '▪', '▫', '‣', '⁃', '▼', '▽', '▲', '△', '▸', '▹'] },
+      { terms: ['line', 'garis', 'divider', 'pemisah', 'border', 'bingkai'], glyphs: ['─', '━', '│', '┃', '┄', '┈', '═', '─', '—', '–', '·', '•', '✧', '︶', '︵', '╭', '╮', '╰', '╯', '┌', '┐', '└', '┘'] },
+      { terms: ['bracket', 'kurung', 'frame', 'kotak'], glyphs: ['「', '」', '『', '』', '【', '】', '〔', '〕', '〈', '〉', '《', '》', '〖', '〗', '〘', '〙', '⌜', '⌝', '⌞', '⌟', '(', ')', '[', ']'] },
+      { terms: ['flower', 'bunga', 'floral', 'daun', 'leaf'], glyphs: ['❀', '✿', '❁', '✾', '✽', '❃', '❊', '❋', '⚘', '❀', '❦', '❧'] },
+      { terms: ['moon', 'bulan', 'sun', 'matahari', 'celestial'], glyphs: ['☾', '☽', '☼', '☀', '☁', '☂', '☃', '☄', '✦', '✧'] },
+      { terms: ['crown', 'mahkota', 'ribbon', 'pita', 'bow'], glyphs: ['♛', '♚', '♕', '♔', '୨', '୧', '୨୧', '🎀'] },
+      { terms: ['music', 'musik', 'note', 'nada'], glyphs: ['♪', '♫', '♬', '♩', '♭', '♮', '♯'] },
+      { terms: ['space', 'spasi', 'blank', 'kosong', 'invisible', 'indent'], glyphs: ['\u3000', '\u00A0', '\u2800', '\u2003', '\u2002', '\u200B'] },
+    ];
+
     const q = symbolSearch.trim().toLowerCase();
-    const matchesQ =
-      !q ||
-      s.symbol.toLowerCase().includes(q) ||
-      s.label.toLowerCase().includes(q) ||
-      s.category.toLowerCase().includes(q);
-    return matchesCat && matchesQ;
-  });
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+
+    return symbols.filter((s) => {
+      const matchesCat = symbolCategoryFilter === 'All' || s.category === symbolCategoryFilter;
+      if (!matchesCat) return false;
+      if (tokens.length === 0) return true;
+
+      const haystack = `${s.symbol} ${s.label} ${s.category}`.toLowerCase();
+      return tokens.every((tok) => {
+        if (haystack.includes(tok)) return true;
+        return aliasGroups.some(
+          (group) =>
+            group.terms.some((t) => t.includes(tok) || tok.includes(t)) &&
+            (group.glyphs.some((g) => s.symbol.includes(g)) ||
+              group.terms.some((t) => haystack.includes(t)))
+        );
+      });
+    });
+  }, [symbols, symbolCategoryFilter, symbolSearch]);
 
   const tools: Array<{ id: WorkspaceTool; label: string; stage: string }> = [
     { id: 'explorer', label: 'Concept & aesthetic AI', stage: 'Stage 1' },
@@ -708,6 +753,9 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
                   <option>Korean</option>
                   <option>Russian</option>
                   <option>French</option>
+                  <option>Italian</option>
+                  <option>German</option>
+                  <option>Spanish</option>
                 </select>
               </div>
               <div>
@@ -725,6 +773,9 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
                   <option>French</option>
                   <option>Latin</option>
                   <option>Italian</option>
+                  <option>German</option>
+                  <option>Spanish</option>
+                  <option>Arabic</option>
                 </select>
               </div>
               <div>
@@ -769,7 +820,7 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
                 <p className="text-base font-semibold text-[#1A1A1A]">Translation output</p>
                 <p className="mt-1 max-w-sm text-xs text-[#8C8C8C]">
                   Enter source prose on the left to generate a faithful translation alongside a
-                  literary editorial variant and grammar notes.
+                  literary editorial variant, broader phrasing options, and grammar notes.
                 </p>
               </div>
             ) : (
@@ -780,11 +831,18 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#1A1A1A]">
                       ▼ Primary translation
                     </span>
                     <div className="flex gap-3 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => sendToParaphraser(trResult.primaryTranslation)}
+                        className="underline underline-offset-4 hover:opacity-70"
+                      >
+                        Paraphrase
+                      </button>
                       <button
                         type="button"
                         onClick={() => sendToCounter(trResult.primaryTranslation)}
@@ -812,11 +870,18 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#1A1A1A]">
                       ▼ Literary variant
                     </span>
                     <div className="flex gap-3 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => sendToParaphraser(trResult.literaryVariant)}
+                        className="underline underline-offset-4 hover:opacity-70"
+                      >
+                        Paraphrase
+                      </button>
                       <button
                         type="button"
                         onClick={() => sendToCounter(trResult.literaryVariant)}
@@ -842,6 +907,30 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
                     {trResult.literaryVariant}
                   </p>
                 </div>
+
+                {Array.isArray(trResult.alternativePhrasings) &&
+                  trResult.alternativePhrasings.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium text-[#8C8C8C]">
+                        Alternative phrasings (click to copy)
+                      </p>
+                      <div className="mt-2 space-y-1.5">
+                        {trResult.alternativePhrasings.map((alt, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => copyText(`tr-alt-${idx}`, alt)}
+                            className="flex w-full items-start justify-between gap-2 rounded-[6px] border border-[#EAE8E4] bg-[#FAF8F5] px-3 py-2 text-left text-xs text-[#1A1A1A] transition-colors hover:bg-[#F6EFD8]/60"
+                          >
+                            <span className="leading-relaxed">◇ {alt}</span>
+                            <span className="shrink-0 text-[11px] text-[#8C8C8C]">
+                              {copiedId === `tr-alt-${idx}` ? 'Copied' : 'Copy'}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                 <div className="border-t border-[#E5E5E5] pt-3">
                   <p className="text-xs font-medium text-[#8C8C8C]">Grammar &amp; diction notes</p>
@@ -972,9 +1061,16 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
             ) : (
               <>
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#1A1A1A]">▼ Primary rewrite</span>
                     <div className="flex gap-3 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => sendToTranslator(paraResult.paraphrasedText)}
+                        className="underline underline-offset-4 hover:opacity-70"
+                      >
+                        Translate
+                      </button>
                       <button
                         type="button"
                         onClick={() => sendToCounter(paraResult.paraphrasedText)}
@@ -1208,6 +1304,28 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
                     ))}
                   </div>
                 </div>
+
+                {Array.isArray(expResult.sources) && expResult.sources.length > 0 && (
+                  <div className="border-t border-[#E5E5E5] pt-3">
+                    <p className="text-xs font-medium text-[#8C8C8C]">
+                      Verified reference sources
+                    </p>
+                    <ul className="mt-1.5 space-y-1 text-xs">
+                      {expResult.sources.map((src, idx) => (
+                        <li key={idx} className="truncate">
+                          <a
+                            href={src.uri}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#1A1A1A] underline decoration-[#1A1A1A]/40 underline-offset-4 hover:opacity-70"
+                          >
+                            ◇ {src.title}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1455,7 +1573,7 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
               type="text"
               value={symbolSearch}
               onChange={(e) => setSymbolSearch(e.target.value)}
-              placeholder="Search symbols, labels, or categories..."
+              placeholder="Search symbols, labels, categories, or keywords (e.g. star, bintang, heart, arrow, divider, space)..."
               className="flex-1 rounded-[6px] border border-[#EAE8E4] bg-[#FAF8F5] px-3 py-2 text-xs text-[#1A1A1A] focus:border-[#1A1A1A]/35 focus:outline-none"
             />
             <select
@@ -1471,38 +1589,71 @@ export const WordingWorkspace: React.FC<WordingWorkspaceProps> = ({ sessionToken
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
-            {filteredSymbols.map((entry) => (
-              <motion.div
-                key={entry.id}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.97 }}
-                transition={{ duration: 0.15 }}
-                className="group relative flex flex-col justify-between rounded-[6px] border border-[#EAE8E4] bg-[#FAF8F5] p-3 transition-colors hover:bg-[#FDF0F4]"
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8C8C8C]">
+            <span>
+              Showing {filteredSymbols.length} of {symbols.length} symbols
+            </span>
+            {(symbolSearch.trim() || symbolCategoryFilter !== 'All') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSymbolSearch('');
+                  setSymbolCategoryFilter('All');
+                }}
+                className="underline underline-offset-4 hover:text-[#1A1A1A]"
               >
-                <button
-                  type="button"
-                  onClick={() => copyText(entry.id, entry.symbol)}
-                  className="flex flex-col items-center justify-center py-2 text-center"
-                >
-                  <span className="whitespace-pre-wrap text-xl text-[#1A1A1A] break-all">
-                    {entry.symbol}
-                  </span>
-                  <span className="mt-2 line-clamp-1 text-[11px] text-[#8C8C8C]">
-                    {copiedId === entry.id ? 'Copied!' : entry.label}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteSymbol(entry.id)}
-                  aria-label="Delete symbol"
-                  className="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover:opacity-100 text-[#8C8C8C] hover:text-[#1A1A1A]"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </motion.div>
-            ))}
+                Reset search &amp; filter
+              </button>
+            )}
           </div>
+
+          {filteredSymbols.length === 0 ? (
+            <div className="featured-pink-box p-4 text-center text-xs text-[#1A1A1A]">
+              No symbols matched "{symbolSearch}" in {symbolCategoryFilter}.{' '}
+              {symbolCategoryFilter !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setSymbolCategoryFilter('All')}
+                  className="ml-1 font-medium underline underline-offset-4"
+                >
+                  Search across All categories
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
+              {filteredSymbols.map((entry) => (
+                <motion.div
+                  key={entry.id}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={{ duration: 0.15 }}
+                  className="group relative flex flex-col justify-between rounded-[6px] border border-[#EAE8E4] bg-[#FAF8F5] p-3 transition-colors hover:bg-[#FDF0F4]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => copyText(entry.id, entry.symbol)}
+                    className="flex flex-col items-center justify-center py-2 text-center"
+                  >
+                    <span className="whitespace-pre-wrap text-xl text-[#1A1A1A] break-all">
+                      {entry.symbol}
+                    </span>
+                    <span className="mt-2 line-clamp-1 text-[11px] text-[#8C8C8C]">
+                      {copiedId === entry.id ? 'Copied!' : entry.label}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSymbol(entry.id)}
+                    aria-label="Delete symbol"
+                    className="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover:opacity-100 text-[#8C8C8C] hover:text-[#1A1A1A]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </motion.div>
+              ))}
+            </div>
+          )}
 
           <AnimatePresence>
           {showImportModal && (

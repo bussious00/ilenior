@@ -15,11 +15,17 @@ export class AiServiceError extends Error {
   }
 }
 
-function resolveGeminiApiKey(): string {
+export function resolveGeminiApiKey(): string {
   const candidates = [
     process.env.GEMINI_API_KEY,
     process.env.GOOGLE_GENERATIVE_AI_API_KEY,
     process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_AI_API_KEY,
+    process.env.GEMINI_KEY,
+    process.env.API_KEY,
+    process.env.GENAI_API_KEY,
+    process.env.VITE_GEMINI_API_KEY,
+    process.env.NEXT_PUBLIC_GEMINI_API_KEY,
   ];
   for (const raw of candidates) {
     if (!raw) continue;
@@ -35,7 +41,7 @@ function getAiClient(): GoogleGenAI {
   const apiKey = resolveGeminiApiKey();
   if (!apiKey) {
     throw new AiServiceError(
-      'API key Gemini belum ditemukan di environment server (isi GEMINI_API_KEY atau GOOGLE_GENERATIVE_AI_API_KEY).',
+      'API key Gemini belum terbaca di environment server. Tambahkan GEMINI_API_KEY atau GOOGLE_GENERATIVE_AI_API_KEY di Settings > Secrets (AI Studio) atau Environment Variables Vercel lalu redeploy.',
       503
     );
   }
@@ -137,12 +143,12 @@ export function normalizeAiError(err: unknown): AiServiceError {
   ) {
     if (!resolveGeminiApiKey()) {
       return new AiServiceError(
-        'API key Gemini belum ditemukan di environment server (isi GEMINI_API_KEY atau GOOGLE_GENERATIVE_AI_API_KEY).',
+        'API key Gemini belum terbaca di environment server. Tambahkan GEMINI_API_KEY atau GOOGLE_GENERATIVE_AI_API_KEY di Settings > Secrets (AI Studio) atau Environment Variables Vercel lalu redeploy.',
         503
       );
     }
     return new AiServiceError(
-      'Permintaan ke layanan AI ditolak. Pastikan nilai GEMINI_API_KEY / GOOGLE_GENERATIVE_AI_API_KEY valid dan aktif.',
+      'Permintaan ke layanan AI ditolak. Pastikan nilai GEMINI_API_KEY / GOOGLE_GENERATIVE_AI_API_KEY valid, aktif, dan memiliki kuota.',
       503
     );
   }
@@ -217,12 +223,10 @@ async function generateJsonWithRetry<T>(params: {
         lastError = err;
         const { status, text } = extractErrorMeta(err);
 
-        // Truly invalid API key should stop immediately instead of retrying
         if (status === 401 || text.includes('api_key_invalid') || text.includes('api key not valid')) {
           throw normalizeAiError(err);
         }
 
-        // Model not found / unsupported parameter on this model -> advance to next fallback model immediately
         if (status === 404 || status === 400 || status === 403) {
           break;
         }
@@ -251,6 +255,8 @@ const DEEPL_LANG_MAP: Record<string, string> = {
   Russian: 'RU',
   French: 'FR',
   Italian: 'IT',
+  German: 'DE',
+  Spanish: 'ES',
 };
 
 async function tryDeepLTranslate(params: {
@@ -307,6 +313,7 @@ async function tryDeepLTranslate(params: {
 export interface TranslationResult {
   primaryTranslation: string;
   literaryVariant: string;
+  alternativePhrasings: string[];
   detectedSourceLanguage: string;
   grammarAndDictionNotes: string;
 }
@@ -323,6 +330,17 @@ export async function translateWording(params: {
     targetLang: params.targetLang,
   });
 
+  if (deeplDraft?.text && !resolveGeminiApiKey()) {
+    return {
+      primaryTranslation: deeplDraft.text,
+      literaryVariant: deeplDraft.text,
+      alternativePhrasings: [deeplDraft.text],
+      detectedSourceLanguage: deeplDraft.detectedSourceLang || params.sourceLang || 'Auto-detected',
+      grammarAndDictionNotes:
+        'Diterjemahkan langsung via DeepL neural baseline (Gemini API key tidak tersedia di server untuk variasi literer tambahan).',
+    };
+  }
+
   const referenceBlock = deeplDraft
     ? `\nDeepL neural baseline translation (verify nuance and emotional fidelity):\n"""\n${deeplDraft.text}\n"""\n`
     : '';
@@ -332,7 +350,7 @@ export async function translateWording(params: {
     fallbackTemperature: 0.15,
     seed: 42,
     systemInstruction:
-      'You are a precision literary translator for ilenior wording studio. Preserve exact core meaning, emotional subtext, and grammatical integrity with minimal creative drift. Pay special attention to Japanese (particles, keigo vs plain register), Korean (honorifics / jondaetmal vs banmal), Russian (cases, aspect, poetic diction), and code-switched / mix-language texts so idioms and tone are never mistranslated. Provide concise grammar/context notes in the user-helpful studio tone. Return strictly valid JSON matching the schema.',
+      'You are a precision literary translator for ilenior wording studio. Preserve exact core meaning, emotional subtext, and grammatical integrity with minimal creative drift. Pay special attention to Japanese (particles, keigo vs plain register), Korean (honorifics / jondaetmal vs banmal), Russian (cases, aspect, poetic diction), Latin/European idioms, and code-switched / mix-language texts so idioms and tone are never mistranslated. Also provide 2-3 broad alternative phrasings in the target language across slightly different cadences while staying faithful to the original meaning, plus concise grammar/context notes. Return strictly valid JSON matching the schema.',
     contents: `Translate the following text accurately and faithfully.
 Source language: ${params.sourceLang}
 Target language: ${params.targetLang}
@@ -354,6 +372,12 @@ ${params.text}
           description:
             'Slightly elevated editorial/poetic variant that still preserves exact core meaning.',
         },
+        alternativePhrasings: {
+          type: Type.ARRAY,
+          description:
+            '2 to 3 faithful alternative phrasings offering wider tonal range (concise, lyrical, understated) without altering meaning.',
+          items: { type: Type.STRING },
+        },
         detectedSourceLanguage: {
           type: Type.STRING,
           description:
@@ -368,6 +392,7 @@ ${params.text}
       required: [
         'primaryTranslation',
         'literaryVariant',
+        'alternativePhrasings',
         'detectedSourceLanguage',
         'grammarAndDictionNotes',
       ],
@@ -402,12 +427,12 @@ function applyDeterministicWritingStyle(text: string, writingStyle: string): str
     return text.toLowerCase();
   }
   if (writingStyle === 'Sentence case') {
-    // Lowercase regular capitalized words inside sentences while capitalizing line/sentence starts and standalone "I"
     const lowered = text.toLowerCase();
     return lowered
-      .replace(/(^\s*|[.!?]\s+|\n\s*)([a-z\u00C0-\u024F\u0400-\u04FF])/g, (_, prefix: string, ch: string) => {
-        return `${prefix}${ch.toUpperCase()}`;
-      })
+      .replace(
+        /(^\s*|[.!?]\s+|\n\s*)([a-z\u00C0-\u024F\u0400-\u04FF])/g,
+        (_, prefix: string, ch: string) => `${prefix}${ch.toUpperCase()}`
+      )
       .replace(/\bi\b/g, 'I')
       .replace(/\bi'([a-z]+)/g, "I'$1");
   }
@@ -429,7 +454,7 @@ export async function paraphraseWording(params: {
     fallbackTemperature: 0.2,
     seed: 42,
     systemInstruction:
-      'CRITICAL SYSTEM RULE: Never change the core meaning of the original text. Every fact, emotion, relationship, and intent in the source text must stay 100% intact. You are a master editorial copywriter and lexicographer for ilenior. Apply the requested Point of View (1st person, 2nd person, 3rd person, or keep original) consistently across EVERY sentence, pronoun, and verb conjugation without mixing POVs. Apply the requested Writing Style casing consistently across the entire text. When mode involves Obscure, Thesaurus, or Shakespearean, supply 6-10 accurate replacement words/phrases with clear definitions and thematic nuance explanations so the admin can verify meaning fidelity.',
+      'CRITICAL SYSTEM RULE: Never change the core meaning of the original text. Every fact, emotion, relationship, and intent in the source text must stay 100% intact. You are a master editorial copywriter and lexicographer for ilenior. Apply the requested Point of View (1st person, 2nd person, 3rd person, or keep original) consistently across EVERY sentence, pronoun, and verb conjugation without mixing POVs. Apply the requested Writing Style casing consistently across the entire text. Provide a broad, rich set of 8 to 14 accurate thesaurus, obscure, or Shakespearean replacement suggestions with clear definitions and thematic nuance notes so the admin has wide vocabulary options while verifying exact meaning fidelity.',
     contents: `Paraphrase and refine the following text strictly following all studio constraints.
 Mode: ${params.mode}
 Point of View (POV): ${pov}
@@ -451,12 +476,12 @@ ${params.text}
         alternateDraft: {
           type: Type.STRING,
           description:
-            'A second stylistic variation with slightly different cadence while keeping core meaning, POV, and writing style consistent.',
+            'A second stylistic variation with distinct editorial cadence while keeping core meaning, POV, and writing style consistent.',
         },
         thesaurusSuggestions: {
           type: Type.ARRAY,
           description:
-            '6 to 10 replacement word suggestions with clear definitions and thematic fit.',
+            '8 to 14 replacement word/phrase suggestions covering broad lexical registers with clear definitions and thematic fit.',
           items: {
             type: Type.OBJECT,
             properties: {
@@ -492,6 +517,70 @@ export interface ConceptExplorationResult {
   typographyDirection: string;
   historicalAndStoicAngles: string[];
   curatedDictionBank: Array<{ word: string; meaning: string }>;
+  sources?: Array<{ title: string; uri: string }>;
+}
+
+async function runGroundedConceptResearch(params: {
+  themeInput: string;
+  accountType: string;
+  language: string;
+}): Promise<{
+  notes: string;
+  sources: Array<{ title: string; uri: string }>;
+}> {
+  const ai = getAiClient();
+  const modelsToTry = [PRIMARY_MODEL, FALLBACK_MODEL, PUBLIC_API_FALLBACK_MODEL];
+
+  for (const model of modelsToTry) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: `Conduct a broad, accurate editorial, historical, philosophical (Stoic), etymological, and aesthetic research brief on:
+Theme/keywords: ${params.themeInput}
+Account/context: ${params.accountType}
+Language focus: ${params.language}
+
+Cover:
+1. Authentic historical context, art/literary movements, architecture, or real cultural references related to the keywords.
+2. Stoic or classical philosophical concepts and Latin/Greek/obscure etymologies tied to this motif.
+3. Typography, print ephemera, color associations, and broad rare vocabulary.`,
+        config: {
+          tools: [{ googleSearch: {} }],
+        },
+      });
+
+      const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
+      const seen = new Set<string>();
+      const sources: Array<{ title: string; uri: string }> = [];
+      if (Array.isArray(chunks)) {
+        for (const chunk of chunks) {
+          const web = (chunk as { web?: { uri?: string; title?: string } }).web;
+          if (web?.uri && !seen.has(web.uri)) {
+            seen.add(web.uri);
+            sources.push({
+              title: web.title?.trim() || web.uri,
+              uri: web.uri,
+            });
+          }
+        }
+      }
+
+      if (response.text?.trim()) {
+        return {
+          notes: response.text.trim(),
+          sources: sources.slice(0, 6),
+        };
+      }
+    } catch (err) {
+      const { status, text } = extractErrorMeta(err);
+      if (status === 401 || text.includes('api_key_invalid') || text.includes('api key not valid')) {
+        throw normalizeAiError(err);
+      }
+      // If search grounding fails on this model or is unsupported, try next or fall back cleanly
+    }
+  }
+
+  return { notes: '', sources: [] };
 }
 
 export async function exploreConcept(params: {
@@ -499,26 +588,37 @@ export async function exploreConcept(params: {
   accountType: string;
   language: string;
 }): Promise<ConceptExplorationResult> {
-  return generateJsonWithRetry<ConceptExplorationResult>({
+  const grounded = await runGroundedConceptResearch(params).catch(() => ({
+    notes: '',
+    sources: [] as Array<{ title: string; uri: string }>,
+  }));
+
+  const researchContext = grounded.notes
+    ? `\n\nVerified web-grounded research notes (incorporate accurate historical, literary, and lexical findings without inventing facts):\n"""\n${grounded.notes.slice(0, 4500)}\n"""`
+    : '';
+
+  const result = await generateJsonWithRetry<ConceptExplorationResult>({
     thinkingLevel: ThinkingLevel.MEDIUM,
-    fallbackTemperature: 0.35,
+    fallbackTemperature: 0.3,
     seed: 42,
     systemInstruction:
-      'You are the creative and literary research director for ilenior wording studio. Produce a structured, immediately actionable creative brief containing: (a) core aesthetic concept, authentic historical background, and Stoic/philosophical angles; (b) typography mood, pairing, spacing, and visual symbol direction + harmonious color palette hex swatches; and (c) 6 to 10 relevant obscure/thesaurus vocabulary words with crisp definitions. Never output filler or mention AI.',
-    contents: `Explore an editorial concept, aesthetic direction, typography mood, historical/Stoic angles, and curated obscure diction bank for a wording commission.
+      'You are the lead literary & aesthetic research director for ilenior wording studio. Produce a broad, accurate, immediately actionable creative dossier containing: (a) core aesthetic concept, authentic historical/literary background, and Stoic/philosophical angles (4 to 6 concrete points); (b) typography mood, casing, spacing, visual motif rhythm + 4 to 6 harmonious color palette hex swatches; and (c) a broad curated bank of 10 to 14 relevant obscure, archaic, or elevated thesaurus words complete with accurate definitions and etymology/usage notes. Never output filler or mention AI.',
+    contents: `Explore an editorial concept, aesthetic direction, typography mood, historical/Stoic angles, and broad curated obscure diction bank for a wording commission.
 Theme / Reference keywords: ${params.themeInput}
 Account type: ${params.accountType}
-Preferred language: ${params.language}`,
+Preferred language: ${params.language}${researchContext}`,
     responseSchema: {
       type: Type.OBJECT,
       properties: {
         conceptTitle: { type: Type.STRING },
         aestheticDirection: {
           type: Type.STRING,
-          description: 'Core aesthetic direction and atmospheric summary ready for wording.',
+          description:
+            'Comprehensive aesthetic direction, sensory atmosphere, and narrative framing ready for wording.',
         },
         colorPalette: {
           type: Type.ARRAY,
+          description: '4 to 6 harmonious hex swatches.',
           items: {
             type: Type.OBJECT,
             properties: {
@@ -534,12 +634,12 @@ Preferred language: ${params.language}`,
         },
         historicalAndStoicAngles: {
           type: Type.ARRAY,
-          description: '3 to 5 concrete historical references and Stoic philosophical angles.',
+          description: '4 to 6 concrete, factually accurate historical references and Stoic philosophical angles.',
           items: { type: Type.STRING },
         },
         curatedDictionBank: {
           type: Type.ARRAY,
-          description: '5 to 10 obscure or elevated thesaurus words complete with clear definitions.',
+          description: '10 to 14 obscure, archaic, or elevated thesaurus words complete with accurate definitions.',
           items: {
             type: Type.OBJECT,
             properties: {
@@ -560,4 +660,9 @@ Preferred language: ${params.language}`,
       ],
     },
   });
+
+  return {
+    ...result,
+    sources: grounded.sources,
+  };
 }
