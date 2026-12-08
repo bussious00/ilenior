@@ -31,10 +31,10 @@ const SafeImage: React.FC<{ src: string; alt: string; className?: string }> = ({
   if (errored || !src) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-[#FAF8F5] p-6 text-center text-[#8C8C8C] ${className}`}
+        className={`flex flex-col items-center justify-center bg-[#FAF8F5] p-2 text-center text-[#8C8C8C] sm:p-4 ${className}`}
       >
-        <span className="text-sm font-medium text-[#1A1A1A]">★ ilenior</span>
-        <span className="mt-1 text-xs text-[#8C8C8C]">{alt}</span>
+        <span className="text-xs font-medium text-[#1A1A1A] sm:text-sm">★ ilenior</span>
+        <span className="mt-1 line-clamp-2 text-[10px] text-[#8C8C8C] sm:text-xs">{alt}</span>
       </div>
     );
   }
@@ -273,67 +273,36 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 sm:gap-5">
-                    {portfolio.map((item) => {
-                      const hasFullText = Boolean(item.fullText?.trim());
-                      const hasExcerpt = Boolean(item.excerpt?.trim());
-                      return (
-                        <motion.article
-                          key={item.id}
-                          whileHover={{ y: -2 }}
-                          whileTap={{ scale: 0.99 }}
-                          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                          className="group overflow-hidden rounded-[8px] border border-[#EAE8E4] bg-[#FFFFFF] transition-colors hover:border-[#1A1A1A]/35"
+                  <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                    {portfolio.map((item) => (
+                      <motion.article
+                        key={item.id}
+                        whileHover={{ y: -2 }}
+                        whileTap={{ scale: 0.98 }}
+                        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                        className="group overflow-hidden rounded-[8px] border border-[#EAE8E4] bg-[#FFFFFF] transition-colors hover:border-[#1A1A1A]/35"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedWork(item)}
+                          className="flex h-full w-full flex-col text-left"
                         >
-                          <button
-                            type="button"
-                            onClick={() => setSelectedWork(item)}
-                            className="flex w-full flex-col text-left"
-                          >
-                            <div className="relative w-full overflow-hidden border-b border-[#EAE8E4] bg-[#FAF8F5]">
-                              <SafeImage
-                                src={item.imageUrl}
-                                alt={item.title}
-                                className="block h-auto w-full object-contain transition-transform duration-300 group-hover:scale-[1.01]"
-                              />
-                              <span
-                                aria-hidden="true"
-                                className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-[4px] border border-[#EAE8E4] bg-[#FFFFFF]/90 px-1.5 py-0.5 text-[10px] text-[#1A1A1A] opacity-0 transition-opacity group-hover:opacity-100"
-                              >
-                                <ZoomIn className="h-3 w-3" />
-                                View
-                              </span>
-                            </div>
+                          <div className="aspect-square w-full overflow-hidden border-b border-[#EAE8E4] bg-[#FAF8F5]">
+                            <SafeImage
+                              src={item.imageUrl}
+                              alt={item.title}
+                              className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                          </div>
 
-                            <div className="flex flex-1 flex-col justify-between p-3.5 sm:p-4">
-                              <div>
-                                <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#8C8C8C]">
-                                  <span>{item.category}</span>
-                                  {item.characterCount > 0 && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="tabular-nums">{item.characterCount} chars</span>
-                                    </>
-                                  )}
-                                </div>
-                                <h3 className="mt-1.5 text-base font-semibold text-[#1A1A1A]">
-                                  {item.title}
-                                </h3>
-                                {hasExcerpt && (
-                                  <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-[#666666]">
-                                    {item.excerpt}
-                                  </p>
-                                )}
-                              </div>
-
-                              <span className="mt-3.5 inline-block text-xs font-medium text-[#1A1A1A] underline decoration-[#1A1A1A]/40 underline-offset-4">
-                                {hasFullText ? '◇ Read full excerpt' : '◇ View full media'}
-                              </span>
-                            </div>
-                          </button>
-                        </motion.article>
-                      );
-                    })}
+                          <div className="px-2.5 py-2 sm:px-3 sm:py-2.5">
+                            <h3 className="line-clamp-2 text-[11px] leading-snug font-medium text-[#1A1A1A] sm:text-xs">
+                              {item.title}
+                            </h3>
+                          </div>
+                        </button>
+                      </motion.article>
+                    ))}
                   </div>
                 )}
               </div>
@@ -640,6 +609,12 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#8C8C8C]">
                     <span>{selectedWork.category}</span>
+                    {selectedWork.status && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{selectedWork.status}</span>
+                      </>
+                    )}
                     {selectedWork.characterCount > 0 && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -648,13 +623,19 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
                     )}
                   </div>
                   <h3 className="mt-2 text-xl font-bold text-[#1A1A1A]">{selectedWork.title}</h3>
+                  {selectedWork.excerpt?.trim() &&
+                    selectedWork.excerpt.trim() !== selectedWork.fullText?.trim() && (
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#8C8C8C]">
+                        {selectedWork.excerpt}
+                      </p>
+                    )}
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setSelectedWork(null)}
                   aria-label="Close preview"
-                  className="rounded border border-[#EAE8E4] p-1.5 text-[#1A1A1A] hover:bg-[#FAF8F5]"
+                  className="shrink-0 rounded border border-[#EAE8E4] p-1.5 text-[#1A1A1A] hover:bg-[#FAF8F5]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -673,7 +654,7 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
                   <SafeImage
                     src={selectedWork.imageUrl}
                     alt={selectedWork.title}
-                    className="mx-auto block h-auto w-full object-contain"
+                    className="mx-auto block h-auto max-h-[80vh] w-full object-contain"
                   />
                   <span className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-[5px] border border-[#EAE8E4] bg-[#FFFFFF]/92 px-2 py-1 text-[11px] font-medium text-[#1A1A1A] shadow-xs transition-opacity group-hover:opacity-100 sm:opacity-85">
                     <ZoomIn className="h-3 w-3" />
