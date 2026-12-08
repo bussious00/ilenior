@@ -68,19 +68,24 @@ export function resolveOrigin(req: Request, defaultPort = 3000): string {
 }
 
 export function injectAbsoluteOgUrls(html: string, origin: string): string {
-  const ogImage = `${origin}/og-preview.png`;
+  const cleanOrigin = origin.replace(/\/$/, '');
+  const ogImage = `${cleanOrigin}/og-preview.png`;
   return html
     .replace(
-      /<meta property="og:image" content="[^"]*"\s*\/>/,
-      `<meta property="og:image" content="${ogImage}" />`
+      /(<meta\s+property="og:image"\s+content=")[^"]*(")/s,
+      `$1${ogImage}$2`
     )
     .replace(
-      /<meta property="og:url" content="[^"]*"\s*\/>/,
-      `<meta property="og:url" content="${origin}/" />`
+      /(<meta\s+property="og:image:secure_url"\s+content=")[^"]*(")/s,
+      `$1${ogImage}$2`
     )
     .replace(
-      /<meta name="twitter:image" content="[^"]*"\s*\/>/,
-      `<meta name="twitter:image" content="${ogImage}" />`
+      /(<meta\s+property="og:url"\s+content=")[^"]*(")/s,
+      `$1${cleanOrigin}/$2`
+    )
+    .replace(
+      /(<meta\s+name="twitter:image"\s+content=")[^"]*(")/s,
+      `$1${ogImage}$2`
     );
 }
 
