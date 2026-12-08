@@ -278,8 +278,8 @@ export async function getStorefrontData(): Promise<{
             id: String(row.id),
             title: String(row.title),
             category: row.category as PortfolioItem['category'],
-            excerpt: String(row.excerpt),
-            fullText: String(row.full_text),
+            excerpt: String(row.excerpt ?? ''),
+            fullText: String(row.full_text ?? ''),
             imageUrl: String(row.image_url),
             status: row.status as PortfolioItem['status'],
             characterCount: Number(row.character_count ?? 0),
@@ -344,10 +344,14 @@ export async function updateStorefrontConfig(nextConfig: StorefrontConfig): Prom
 }
 
 export async function upsertPortfolioItem(item: PortfolioItem): Promise<PortfolioItem> {
+  const safeFullText = String(item.fullText ?? '');
+  const safeExcerpt = String(item.excerpt ?? '');
   const normalized: PortfolioItem = {
     ...item,
+    excerpt: safeExcerpt,
+    fullText: safeFullText,
     status: item.status || 'Showcase',
-    characterCount: item.fullText.length,
+    characterCount: safeFullText.length,
     createdAt: item.createdAt || new Date().toISOString(),
   };
   const local = readLocalStore();

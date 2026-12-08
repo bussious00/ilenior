@@ -137,15 +137,16 @@ export const StoreCmsPanel: React.FC<StoreCmsPanelProps> = ({
 
   const handleSavePortfolio = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pTitle.trim() || !pFullText.trim()) return;
+    if (!pTitle.trim()) return;
     setSavingPortfolio(true);
     try {
+      const trimmedFull = pFullText.trim();
       const payload: Partial<PortfolioItem> = {
         id: editingId ?? undefined,
         title: pTitle.trim(),
         category: pCategory,
-        excerpt: pExcerpt.trim() || pFullText.trim().slice(0, 140),
-        fullText: pFullText.trim(),
+        excerpt: pExcerpt.trim() || (trimmedFull ? trimmedFull.slice(0, 140) : ''),
+        fullText: trimmedFull,
         imageUrl: pImageUrl,
       };
       const url = editingId ? `/api/admin/portfolio/${editingId}` : '/api/admin/portfolio';
@@ -339,14 +340,13 @@ export const StoreCmsPanel: React.FC<StoreCmsPanelProps> = ({
 
                 <div>
                   <label className="block text-xs text-[#8C8C8C]">
-                    Full wording text ({pFullText.length} chars)
+                    Full wording text (optional · {pFullText.length} chars)
                   </label>
                   <textarea
                     rows={5}
-                    required
                     value={pFullText}
                     onChange={(e) => setPFullText(e.target.value)}
-                    placeholder="Complete wording displayed in the portfolio lightbox..."
+                    placeholder="Optional — leave blank if the uploaded image already contains the wording..."
                     className="mt-1 w-full rounded-[6px] border border-[#EAE8E4] bg-[#FAF8F5] p-2.5 text-sm"
                   />
                 </div>
@@ -375,18 +375,24 @@ export const StoreCmsPanel: React.FC<StoreCmsPanelProps> = ({
                         <img
                           src={item.imageUrl}
                           alt={item.title}
-                          className="h-14 w-16 shrink-0 rounded-[6px] border border-[#EAE8E4] object-cover sm:h-16 sm:w-20"
+                          className="h-auto max-h-24 w-16 shrink-0 rounded-[6px] border border-[#EAE8E4] bg-[#FAF8F5] object-contain sm:w-20"
                         />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2 text-xs text-[#8C8C8C]">
                             <span>{item.category}</span>
-                            <span>·</span>
-                            <span className="tabular-nums">{item.characterCount} chars</span>
+                            {item.characterCount > 0 && (
+                              <>
+                                <span>·</span>
+                                <span className="tabular-nums">{item.characterCount} chars</span>
+                              </>
+                            )}
                           </div>
                           <h4 className="mt-1 text-sm font-semibold text-[#1A1A1A]">
                             {item.title}
                           </h4>
-                          <p className="mt-1 line-clamp-2 text-xs text-[#8C8C8C]">{item.excerpt}</p>
+                          {item.excerpt?.trim() && (
+                            <p className="mt-1 line-clamp-2 text-xs text-[#8C8C8C]">{item.excerpt}</p>
+                          )}
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">

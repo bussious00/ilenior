@@ -228,12 +228,15 @@ export function createApiApp(): express.Express {
   app.post('/api/admin/portfolio', requireAdmin, async (req, res) => {
     try {
       const item = req.body as PortfolioItem;
-      if (!item?.title || !item?.fullText) {
-        res.status(400).json({ error: 'Title and full wording text are required.' });
+      if (!item?.title?.trim()) {
+        res.status(400).json({ error: 'Title is required.' });
         return;
       }
       const created = await upsertPortfolioItem({
         ...item,
+        title: item.title.trim(),
+        excerpt: typeof item.excerpt === 'string' ? item.excerpt : '',
+        fullText: typeof item.fullText === 'string' ? item.fullText : '',
         id: item.id || `port-${Date.now()}`,
         createdAt: item.createdAt || new Date().toISOString(),
       });
@@ -246,8 +249,15 @@ export function createApiApp(): express.Express {
   app.put('/api/admin/portfolio/:id', requireAdmin, async (req, res) => {
     try {
       const item = req.body as PortfolioItem;
+      if (!item?.title?.trim()) {
+        res.status(400).json({ error: 'Title is required.' });
+        return;
+      }
       const updated = await upsertPortfolioItem({
         ...item,
+        title: item.title.trim(),
+        excerpt: typeof item.excerpt === 'string' ? item.excerpt : '',
+        fullText: typeof item.fullText === 'string' ? item.fullText : '',
         id: req.params.id,
       });
       res.json({ item: updated });

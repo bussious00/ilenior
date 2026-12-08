@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Check, ChevronDown, Copy, Send, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Copy, Send, X, ZoomIn } from 'lucide-react';
 import type { PortfolioItem, StorefrontConfig } from '../types/store';
 import { RetroBrowserFrame, type BrowserTabOption } from './RetroBrowserFrame';
 
@@ -60,6 +60,7 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
   const [refreshing, setRefreshing] = useState(false);
 
   const [selectedWork, setSelectedWork] = useState<PortfolioItem | null>(null);
+  const [zoomedImage, setZoomedImage] = useState<{ src: string; alt: string } | null>(null);
   const [copiedForm, setCopiedForm] = useState(false);
   const [termsLang, setTermsLang] = useState<'id' | 'en'>('id');
   const [openFaqId, setOpenFaqId] = useState<string | null>(config.faq[0]?.id ?? null);
@@ -90,12 +91,16 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setSelectedWork(null);
+        if (zoomedImage) {
+          setZoomedImage(null);
+        } else {
+          setSelectedWork(null);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [zoomedImage]);
 
   const handleCopyFormOrder = async () => {
     try {
@@ -268,50 +273,67 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
-                    {portfolio.map((item) => (
-                      <motion.article
-                        key={item.id}
-                        whileHover={{ y: -2 }}
-                        whileTap={{ scale: 0.99 }}
-                        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                        className="group overflow-hidden rounded-[8px] border border-[#EAE8E4] bg-[#FFFFFF] transition-colors hover:border-[#1A1A1A]/35"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedWork(item)}
-                          className="flex h-full w-full flex-col text-left"
+                  <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 sm:gap-5">
+                    {portfolio.map((item) => {
+                      const hasFullText = Boolean(item.fullText?.trim());
+                      const hasExcerpt = Boolean(item.excerpt?.trim());
+                      return (
+                        <motion.article
+                          key={item.id}
+                          whileHover={{ y: -2 }}
+                          whileTap={{ scale: 0.99 }}
+                          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                          className="group overflow-hidden rounded-[8px] border border-[#EAE8E4] bg-[#FFFFFF] transition-colors hover:border-[#1A1A1A]/35"
                         >
-                          <div className="aspect-[16/10] w-full overflow-hidden border-b border-[#EAE8E4] bg-[#FAF8F5]">
-                            <SafeImage
-                              src={item.imageUrl}
-                              alt={item.title}
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                            />
-                          </div>
-
-                          <div className="flex flex-1 flex-col justify-between p-4">
-                            <div>
-                              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#8C8C8C]">
-                                <span>{item.category}</span>
-                                <span aria-hidden="true">·</span>
-                                <span className="tabular-nums">{item.characterCount} chars</span>
-                              </div>
-                              <h3 className="mt-2 text-base font-semibold text-[#1A1A1A]">
-                                {item.title}
-                              </h3>
-                              <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-[#666666]">
-                                {item.excerpt}
-                              </p>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedWork(item)}
+                            className="flex w-full flex-col text-left"
+                          >
+                            <div className="relative w-full overflow-hidden border-b border-[#EAE8E4] bg-[#FAF8F5]">
+                              <SafeImage
+                                src={item.imageUrl}
+                                alt={item.title}
+                                className="block h-auto w-full object-contain transition-transform duration-300 group-hover:scale-[1.01]"
+                              />
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-[4px] border border-[#EAE8E4] bg-[#FFFFFF]/90 px-1.5 py-0.5 text-[10px] text-[#1A1A1A] opacity-0 transition-opacity group-hover:opacity-100"
+                              >
+                                <ZoomIn className="h-3 w-3" />
+                                View
+                              </span>
                             </div>
 
-                            <span className="mt-4 inline-block text-xs font-medium text-[#1A1A1A] underline decoration-[#1A1A1A]/40 underline-offset-4">
-                              ◇ Read full excerpt
-                            </span>
-                          </div>
-                        </button>
-                      </motion.article>
-                    ))}
+                            <div className="flex flex-1 flex-col justify-between p-3.5 sm:p-4">
+                              <div>
+                                <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#8C8C8C]">
+                                  <span>{item.category}</span>
+                                  {item.characterCount > 0 && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="tabular-nums">{item.characterCount} chars</span>
+                                    </>
+                                  )}
+                                </div>
+                                <h3 className="mt-1.5 text-base font-semibold text-[#1A1A1A]">
+                                  {item.title}
+                                </h3>
+                                {hasExcerpt && (
+                                  <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-[#666666]">
+                                    {item.excerpt}
+                                  </p>
+                                )}
+                              </div>
+
+                              <span className="mt-3.5 inline-block text-xs font-medium text-[#1A1A1A] underline decoration-[#1A1A1A]/40 underline-offset-4">
+                                {hasFullText ? '◇ Read full excerpt' : '◇ View full media'}
+                              </span>
+                            </div>
+                          </button>
+                        </motion.article>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -618,8 +640,12 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#8C8C8C]">
                     <span>{selectedWork.category}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">{selectedWork.characterCount} characters</span>
+                    {selectedWork.characterCount > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{selectedWork.characterCount} characters</span>
+                      </>
+                    )}
                   </div>
                   <h3 className="mt-2 text-xl font-bold text-[#1A1A1A]">{selectedWork.title}</h3>
                 </div>
@@ -634,19 +660,41 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
                 </button>
               </div>
 
-              <div className="mt-4 aspect-[16/10] w-full overflow-hidden rounded-[8px] border border-[#EAE8E4] bg-[#FAF8F5]">
-                <SafeImage
-                  src={selectedWork.imageUrl}
-                  alt={selectedWork.title}
-                  className="h-full w-full object-cover"
-                />
+              <div className="mt-4 w-full overflow-hidden rounded-[8px] border border-[#EAE8E4] bg-[#FAF8F5]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoomedImage({ src: selectedWork.imageUrl, alt: selectedWork.title })
+                  }
+                  aria-label="Enlarge portfolio image"
+                  title="Click to zoom image"
+                  className="group relative block w-full cursor-zoom-in text-left"
+                >
+                  <SafeImage
+                    src={selectedWork.imageUrl}
+                    alt={selectedWork.title}
+                    className="mx-auto block h-auto w-full object-contain"
+                  />
+                  <span className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-[5px] border border-[#EAE8E4] bg-[#FFFFFF]/92 px-2 py-1 text-[11px] font-medium text-[#1A1A1A] shadow-xs transition-opacity group-hover:opacity-100 sm:opacity-85">
+                    <ZoomIn className="h-3 w-3" />
+                    Tap to enlarge
+                  </span>
+                </button>
               </div>
 
-              <div className="mt-5 border-t border-[#E5E5E5] pt-4">
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#1A1A1A]">
-                  {selectedWork.fullText}
-                </p>
-              </div>
+              {selectedWork.fullText?.trim() ? (
+                <div className="mt-5 border-t border-[#E5E5E5] pt-4">
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#1A1A1A]">
+                    {selectedWork.fullText}
+                  </p>
+                </div>
+              ) : selectedWork.excerpt?.trim() ? (
+                <div className="mt-5 border-t border-[#E5E5E5] pt-4">
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#1A1A1A]">
+                    {selectedWork.excerpt}
+                  </p>
+                </div>
+              ) : null}
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E5E5] pt-4">
                 <span className="text-xs text-[#8C8C8C]">
@@ -662,6 +710,39 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({
                 </a>
               </div>
             </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Fullscreen Image Zoom Lightbox */}
+      <AnimatePresence>
+        {zoomedImage && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => setZoomedImage(null)}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-[#1A1A1A]/85 p-3 backdrop-blur-xs sm:p-6"
+          >
+            <button
+              type="button"
+              onClick={() => setZoomedImage(null)}
+              aria-label="Close zoomed image"
+              className="fixed top-4 right-4 z-[61] rounded-full border border-[#EAE8E4]/30 bg-[#FFFFFF] p-2 text-[#1A1A1A] shadow-md transition-colors hover:bg-[#FAF8F5]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <motion.img
+              src={zoomedImage.src}
+              alt={zoomedImage.alt}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[92vh] max-w-[96vw] rounded-[6px] bg-[#FAF8F5] object-contain shadow-2xl"
+            />
           </motion.div>
         )}
       </AnimatePresence>
