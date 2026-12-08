@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream-canvas: #FAF8F5;
+  --color-window-white: #FFFFFF;
+  --color-window-border: #EAE8E4;
+  --color-banner-grey: #E5E5E5;
+  --color-star-grey: #9E9E9E;
+  --color-deep-ink: #1A1A1A;
+  --color-muted-grey: #8C8C8C;
+  --color-soft-cream: #F6EFD8;
+  --color-pastel-pink: #FDF0F4;
+  --color-pastel-pink-border: #F4DCE4;
+
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #FAF8F5;
+    color: #1A1A1A;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #FAF8F5;
+    color: #1A1A1A;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: #FDF0F4;
+    color: #1A1A1A;
+  }
+}
+
+.carrd-window {
+  background-color: #FFFFFF;
+  border: 1px solid #EAE8E4;
+  border-radius: 10px;
+  box-shadow: 0 14px 40px -14px rgba(26, 26, 26, 0.08), 0 2px 8px -2px rgba(26, 26, 26, 0.04);
+}
+
+.highlight-cream {
+  background-color: #F6EFD8;
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+}
+
+.featured-pink-box {
+  background-color: #FDF0F4;
+  border-radius: 6px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.stealth-switch-pos {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  left: max(0.75rem, env(safe-area-inset-left));
+}
+
+/* Rich text editor styling */
+.ilenior-editor:empty:before {
+  content: attr(data-placeholder);
+  color: #8C8C8C;
+  pointer-events: none;
+}
+
+.ilenior-editor h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-bottom: 0.75rem;
+  color: #1A1A1A;
+}
+
+.ilenior-editor h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+  color: #1A1A1A;
+}
+
+.ilenior-editor blockquote {
+  border-left: 2px solid #EAE8E4;
+  padding-left: 1rem;
+  color: #666666;
+  font-style: italic;
+  margin: 0.75rem 0;
+}
+
+.ilenior-editor ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.ilenior-editor ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin: 0.5rem 0;
+}

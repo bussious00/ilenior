@@ -1,0 +1,6 @@
+{
+  "name": ".ИЛЕНИОР (ilenior)",
+  "description": "Bespoke wording, biography, pinned, and business needs. Curated with quiet precision.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
